@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 from src.app.graph.constants import AgentState, SQLQueryResponse, PythonCodeDataVisualizationResponse, SupervisorAgentResponse, AgentBiExpertResponse, ReactAgentResponse
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END
-from src.databases.azure_mysql.client import AzureSQLManager
+from src.databases.postgress.client import PostgresManager
 from src.app.domain.prompts.bi_expert import system_prompt_agent_bi_expert
 from src.app.domain.prompts.sql_writer import system_prompt_agent_sql_writer
 from src.app.domain.prompts.sql_validator import system_prompt_agent_sql_validator
@@ -107,11 +107,11 @@ Detectamos que sua pergunta contém operações que podem ser perigosas para o b
     return state
 
 def search_tables_and_schemas(state: AgentState) -> AgentState:
-    logger.info("Buscando tabelas, esquemas e colunas no MySql...")
+    logger.info("Buscando tabelas, esquemas e colunas no Postgres...")
 
     DB_NAME = "netflix"
 
-    db = AzureSQLManager()
+    db = PostgresManager()
 
     # schemas_and_table, columns = get_postgres_table_info(DB_NAME)
     for attempt in range(2):
@@ -120,7 +120,7 @@ def search_tables_and_schemas(state: AgentState) -> AgentState:
             schemas_and_table, columns = db.get_table_info(DB_NAME)
         
             if schemas_and_table is not None:
-                logger.info((f"✅ Conexão bem-sucedida com o MySql"))
+                logger.info((f"✅ Conexão bem-sucedida com o Postgres"))
             # print(schemas_and_table)
             # print(columns)
                 state["database_schemas"] = schemas_and_table
@@ -394,13 +394,13 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
         question = state.get("question")
         result, columns = None, None
 
-        db = AzureSQLManager()
+        db = PostgresManager()
  
-        logger.info("🔍 Validando query com EXPLAIN...")
-        table_structure = db.get_table_info("netflix")
-        if not table_structure: # Um erro na execução do EXPLAIN indica erro de sintaxe
+        logger.info("🔍 Validando query com EXPLAIN (Postgres)...")
+        plan = db._querying(f"EXPLAIN {query}")
+        if plan is None:
             raise SyntaxError("Falha na validação com EXPLAIN. A query pode estar sintaticamente incorreta.")
-        logger.info(f"EXPLAIN resultado: {table_structure}")
+        logger.info(f"EXPLAIN resultado: {plan}")
 
         result = db._querying(query)
 
@@ -410,7 +410,7 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
         if columns is None and result:
             num_columns = len(result[0]) if result else 0
             columns = [f"column_{i}" for i in range(num_columns)]
-    
+
         df = pd.DataFrame(result, columns=columns) if result else pd.DataFrame()
         
         # Heurística para nomear coluna de contagem

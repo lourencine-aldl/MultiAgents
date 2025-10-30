@@ -1,111 +1,107 @@
-import psycopg2
-import csv
-import json
-from typing import Dict, List, Optional
-from dotenv import load_dotenv
 import os
+import psycopg2
+import psycopg2.extras
+from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
 
-def get_postgres_table_info(table_name: str):
-    """
-    Busca informações específicas de uma tabela no PostgreSQL.
-    
-    Args:
-        table_name: Nome da tabela para buscar informações
-        
-    Returns:
-        Uma string formatada com as informações da tabela específica.
-    """
-    try:
-        db_config = {
-            'host': os.getenv("POSTGRES_HOST", "localhost"),
-            'dbname': os.getenv("POSTGRES_DBNAME", "postgres"),
-            'user': os.getenv("POSTGRES_USER", "postgres"),
-            'password': os.getenv("POSTGRES_PASSWORD", "admin"),
-            'port': int(os.getenv("POSTGRES_PORT", 5432))
-        }
-        
-        conn = psycopg2.connect(**db_config)
-        cursor = conn.cursor()
+class PostgresManager:
+    def __init__(self):
+        self._host = os.getenv("POSTGRES_HOST", "localhost")
+        self._dbname = os.getenv("POSTGRES_DBNAME", "postgres")
+        self._user = os.getenv("POSTGRES_USER", "postgres")
+        self._password = os.getenv("POSTGRES_PASSWORD", "admin")
+        self._port = int(os.getenv("POSTGRES_PORT", 5432))
+        self.conn = None
 
-        query = """
-        SELECT table_schema, table_name
-        FROM information_schema.tables
-        WHERE table_name = %s AND table_type = 'BASE TABLE' 
-        AND table_schema NOT IN ('pg_catalog', 'information_schema');
-        """
-        
-        cursor.execute(query, (table_name,))
-        table_info = cursor.fetchone()
-        
-        if not table_info:
-            return f"Tabela '{table_name}' não encontrada."
-        
-        schema, table = table_info
-        
-        query_columns = """
-        SELECT column_name, data_type, is_nullable, column_default
-        FROM information_schema.columns
-        WHERE table_schema = %s AND table_name = %s
-        ORDER BY ordinal_position;
-        """
-        
-        cursor.execute(query_columns, (schema, table))
-        columns = cursor.fetchall()
-        
-        if not columns:
-            return f"Nenhuma coluna encontrada para a tabela '{table_name}'."
-        
-        column_details = []
-        for col in columns:
-            col_name, data_type, is_nullable, default_value = col
-            # nullable_info = "NULL" if is_nullable == "YES" else "NOT NULL"
-            default_info = f" DEFAULT {default_value}" if default_value else ""
-            column_details.append(f"{col_name} ({data_type}) {default_info}")
-        
-        result = f"{schema}.{table}"
-        # result += "Colunas:\n"
-        # result += "\n".join([f"  - {col}" for col in column_details])
-        
-        return result, column_details
+    def connect(self):
+        if self.conn is None:
+            self.conn = psycopg2.connect(
+                host=self._host,
+                dbname=self._dbname,
+                user=self._user,
+                password=self._password,
+                port=self._port,
+            )
 
-    except Exception as e:
-        print(f"Erro ao buscar informações da tabela: {e}")
-        return ""
-    finally:
-        if 'cursor' in locals():
-            cursor.close()
-        if 'conn' in locals():
-            conn.close()
+    def disconnect(self):
+        if self.conn is not None:
+            self.conn.close()
+            self.conn = None
 
-def execute_query_postgress(query: str):
-    try:
-        db_config = {
-            'host': os.getenv("POSTGRES_HOST", "localhost"),
-            'dbname': os.getenv("POSTGRES_DBNAME", "postgres"),
-            'user': os.getenv("POSTGRES_USER", "postgres"),
-            'password': os.getenv("POSTGRES_PASSWORD", "admin"),
-            'port': int(os.getenv("POSTGRES_PORT", 5432))
-        }
-        
-        conn = psycopg2.connect(**db_config)
-        cursor = conn.cursor()
+    def test_connection(self) -> bool:
+        try:
+            self.connect()
+            with self.conn.cursor() as cur:
+                cur.execute("SELECT 1;")
+                cur.fetchone()
+            return True
+        except Exception:
+            return False
 
-        cursor.execute(query)
-        result = cursor.fetchall()
+    def get_table_info(self, table_name: str):
+        try:
+            self.connect()
+            cursor = self.conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
 
-        return result
+            query_table = """
+                SELECT table_schema, table_name
+                FROM information_schema.tables
+                WHERE table_name = %s
+                  AND table_type = 'BASE TABLE'
+                  AND table_schema NOT IN ('pg_catalog', 'information_schema');
+            """
+            cursor.execute(query_table, (table_name,))
+            row = cursor.fetchone()
+            if not row:
+                return f"Tabela '{table_name}' não encontrada.", None
 
-    except Exception as e:
-        print(f"Erro ao executar consulta: {e}")
-        return None
-    finally:
-        if 'cursor' in locals():
-            cursor.close()
-        if 'conn' in locals():
-            conn.close()
+            schema, table = row["table_schema"], row["table_name"]
 
+            query_columns = """
+                SELECT column_name, data_type, is_nullable, column_default
+                FROM information_schema.columns
+                WHERE table_schema = %s AND table_name = %s
+                ORDER BY ordinal_position;
+            """
+            cursor.execute(query_columns, (schema, table))
+            columns = cursor.fetchall()
+            if not columns:
+                return f"Nenhuma coluna encontrada para a tabela '{table_name}'.", None
 
-if __name__ == "__main__":
-    print(get_postgres_table_info("netflix_movies_and_tv_shows"))
+            column_details = []
+            for col in columns:
+                default_value = col["column_default"]
+                default_info = f" DEFAULT {default_value}" if default_value else ""
+                column_details.append(f"{col['column_name']} ({col['data_type']}){default_info}")
+
+            full_name = f"{schema}.{table}"
+            return full_name, column_details
+
+        except Exception as e:
+            print(f"Erro ao buscar informações da tabela: {e}")
+            return f"Erro ao buscar informações da tabela: {e}", None
+        finally:
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+
+    def _querying(self, query: str, force_use_db=True):
+        try:
+            self.connect()
+            with self.conn.cursor() as cur:
+                cur.execute(query)
+                return cur.fetchall()
+        except Exception as e:
+            print(f"Erro ao executar consulta: {e}")
+            return None
+
+    def _execute_query(self, query: str):
+        try:
+            self.connect()
+            with self.conn.cursor() as cur:
+                cur.execute(query)
+                self.conn.commit()
+        except Exception as e:
+            print(f"Erro ao executar comando: {e}")
+            self.conn.rollback()
+            raise

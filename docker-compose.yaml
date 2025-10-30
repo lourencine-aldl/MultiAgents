@@ -1,6 +1,3 @@
-# podman-compose build 
-version: '3.8'
-
 services:
 
   frontend:
@@ -9,18 +6,18 @@ services:
     ports:
       - "8501:8501"
     environment:
-    #   REDIS_HOST: redis
-    #   REDIS_PORT: 6379
-    #   # Configurações do PostgreSQL
-    #   POSTGRES_HOST: postgres
-    #   POSTGRES_PORT: 5432
-    #   POSTGRES_DB: bi_agent_db
-    #   POSTGRES_USER: postgres
-    #   POSTGRES_PASSWORD: postgres123
-    # # Garante que o backend só inicie após o Redis e PostgreSQL
-    # depends_on:
-    #   - redis
-    #   - postgres
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Configurações do PostgreSQL
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: bi_agent_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+
+    depends_on:
+      - redis
+      - postgres
 
 
   redis:

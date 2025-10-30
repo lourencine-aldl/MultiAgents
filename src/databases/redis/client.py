@@ -70,7 +70,7 @@ class RedisManager:
         Usa variáveis de ambiente para a configuração, com valores padrão
         para facilitar o uso em desenvolvimento.
         """
-        host = os.getenv('REDIS_HOST', 'localhost')
+        host = os.getenv('REDIS_HOST', 'redis')
         port = int(os.getenv('REDIS_PORT', 6379))
         # db = int(os.getenv('REDIS_DB', 0))
 
