@@ -31,15 +31,15 @@ def get_llm(provider: str = "azure", model: Optional[str] = None, temperature: f
         elif provider == "groq":
             groq_handler = GroqChatHandler()
             
-            if model == "groq_gpt_4o_model":
-                return groq_handler.get_model(model_name="openai/gpt-4o", temperature=temperature)
-            elif model == "groq_gpt_4o_mini_model":
-                return groq_handler.get_model(model_name="openai/gpt-4o-mini", temperature=temperature)
-            elif model == "groq_gpt_oss_model":
+            if model == "groq_gpt_oss_model":
                 return groq_handler.get_model(model_name="openai/gpt-oss-120b", temperature=temperature)
+            elif model == "groq_qwen_32b":
+                return groq_handler.get_model(model_name="qwen/qwen3-32b", temperature=temperature)
+            elif model == "groq_llama_70b":
+                return groq_handler.get_model(model_name="llama-3.3-70b-versatile", temperature=temperature)
             else:
-                # Modelo padrão do Groq
-                return groq_handler.get_model(model_name="openai/gpt-4o-mini", temperature=temperature)
+                # Modelo padrão do Groq (GPT-OSS para texto)
+                return groq_handler.get_model(model_name="openai/gpt-oss-120b", temperature=temperature)
         else:
             raise ValueError(f"Provedor desconhecido: {provider}")
             
@@ -49,7 +49,7 @@ def get_llm(provider: str = "azure", model: Optional[str] = None, temperature: f
         
         try:
             groq_handler = GroqChatHandler()
-            return groq_handler.get_model(model_name="openai/gpt-4o-mini", temperature=temperature)
+            return groq_handler.get_model(model_name="openai/gpt-oss-120b", temperature=temperature)
         except Exception as fallback_error:
             logging.error(f"Falha no fallback para Groq: {fallback_error}")
             raise RuntimeError("Nenhum modelo pôde ser carregado.")
@@ -58,7 +58,7 @@ def get_llm(provider: str = "azure", model: Optional[str] = None, temperature: f
 def create_chain(
     system_prompt: str,
     pydantic_object: Optional[Type] = None,
-    provider: str = "azure",
+    provider: str = "groq",
     model: Optional[str] = None,
 ) -> Runnable:
     """

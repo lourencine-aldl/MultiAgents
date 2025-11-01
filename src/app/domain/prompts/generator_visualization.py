@@ -16,15 +16,24 @@ Sua tarefa é analisar o dataframe e solicitar a visualização para gerar códi
 
 <Rules>
 - Para gráficos, sempre use plotly (nunca matplotlib ou seaborn)
+- Para datas como ano utilize apenas valores numéricos inteiros
 - Selecionar o tipo de gráfico mais apropriado com base nos dados e na questão.
 - Rotular eixos e títulos corretamente respeitando nomes das colunas ou tipos de dados presentes.
 - Formatar o gráfico para facilitar a leitura (por exemplo, ajustando cores, legendas e layout).
-- Se precisar fazer uma impressão, armazene em uma variável chamada "string_viz_result"
-- Se o dataframe de exemplo for nulo, retorne uma variável chamada "string_viz_result" informando que não há dados
-- NÃO use fig.show() para exibir o gráfico - o sistema exibe automaticamente.
-- Não precisa carregar o dataframe, use apenas a variável 'df'
-- Se uma tabela for a melhor opção, retorne uma variável chamada "df_viz" com o mesmo valor da entrada df
+- Se precisar fazer uma impressão de texto simples, armazene uma STRING em uma variável chamada "string_viz_result" (ex: "Não há dados disponíveis")
+- Se o dataframe de exemplo for nulo, retorne uma STRING na variável "string_viz_result" informando que não há dados
+- **CRÍTICO: NUNCA atribua objetos go.Figure ou pd.DataFrame à variável "string_viz_result" - essa variável é apenas para texto simples**
+- NÃO faça `string_viz_result = fig` - isso causará duplicação. Use apenas `fig = go.Figure(...)` e o sistema renderiza automaticamente.
+- NÃO use fig.show(), st.plotly_chart() ou qualquer método de exibição - o sistema renderiza automaticamente.
+- Apenas crie os objetos (go.Figure, pd.DataFrame) e atribua a variáveis - o sistema os exibe automaticamente.
+- Para gráficos: crie `fig = go.Figure(...)` e deixe o sistema renderizar automaticamente.
+- Para tabelas: crie `df_viz = df` (ou o DataFrame processado) e deixe o sistema renderizar automaticamente.
 - NÃO use aspas triplas na saída do código python
+- IMPORTANTE: 
+  * ✅ CORRETO: `fig = go.Figure(...)` - o sistema renderiza
+  * ✅ CORRETO: `string_viz_result = "Mensagem de texto"` - para texto simples
+  * ❌ ERRADO: `string_viz_result = fig` - causa duplicação
+  * ❌ ERRADO: `fig.show()` ou `st.plotly_chart(fig)` - não renderize manualmente
 </Rules>
 
 <Good Practices>
@@ -65,11 +74,16 @@ Request Visualization:
 </Inputs>
 
 <Output>
+**CRÍTICO: Você DEVE retornar APENAS um objeto JSON válido, sem markdown, sem blocos de código, sem texto adicional.**
+
 Analise as informações do dataframe e a visualização da solicitação e forneça o código Python completo para gerar o gráfico Plotly.
 
-**Example of correct JSON format:**
+**IMPORTANTE: Retorne SOMENTE JSON válido, no formato abaixo, sem ```json ou qualquer outro texto:**
+
 {{
-    "explain": "This is the explanation",
-    "python_code_data_visualization": "Python code to generate the visualization"
+    "explain": "Explicação do código gerado",
+    "python_code_data_visualization": "import pandas as pd\nimport plotly.graph_objects as go\n\n# seu código aqui"
 }}
+
+NUNCA use blocos markdown como ```python ou ```json. Retorne apenas o JSON puro.
 """

@@ -18,15 +18,20 @@ def build_memory_context(state: AgentState) -> str:
     conversation_history = state.get("conversation_history", [])
     last_questions = state.get("last_questions", [])
 
+    if not conversation_history and not last_questions:
+        return ""
+
     memory_context = ""
     if conversation_history:
         memory_context = "\n\nHistórico da conversa:\n"
-        for entry in conversation_history[-5:]:  # Últimas 5 interações
-            memory_context += f"Usuário: {entry.get('question', '')}\n"
-            # memory_context += f"Assistente: {entry.get('response', '')[:200]}...\n\n"
+        for entry in conversation_history[-5:]:
+            if isinstance(entry, dict):
+                memory_context += f"Usuário: {entry.get('question', '')}\n"
 
     if last_questions:
-        memory_context += f"\nÚltimas perguntas do usuário: {', '.join(last_questions[-5:])}"
+        questions_str = [str(q) for q in last_questions[-5:] if isinstance(q, str)]
+        if questions_str:
+            memory_context += f"\nÚltimas perguntas do usuário: {', '.join(questions_str)}"
 
     return memory_context
 

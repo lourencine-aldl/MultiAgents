@@ -241,8 +241,8 @@ def supervisor_agent_node(state: AgentState) -> AgentState:
     if state.get("result_debug_bi") == False:
 
         try:
-
-            agent_supervisor = create_chain(system_prompt_supervisor_agent, pydantic_object=SupervisorAgentResponse)
+            
+            agent_supervisor = create_chain(system_prompt_supervisor_agent, pydantic_object=SupervisorAgentResponse, provider="groq", model="groq_gpt_oss_model")
 
             logger.info(f"Pergunta do usuário: {state['question']}")
             agent_supervisor_response = agent_supervisor.invoke({
@@ -290,19 +290,20 @@ def supervisor_agent_node(state: AgentState) -> AgentState:
 
         try:
         
-        # Cria a cadeia com o prompt de finalização
-            chain = create_chain(system_prompt_final_agent, pydantic_object=SupervisorAgentResponse) # Sem pydantic, pois a saída é texto livre
+        # Cria a cadeia com o prompt de finalização (sem pydantic - retorna texto markdown)
+            chain = create_chain(system_prompt_final_agent, pydantic_object=None, provider="groq", model="llama_70b")
             
             response = chain.invoke({
                 "question": state["question"],
                 "explanation_query": state.get("explanation_query", "N/A"),
                 "visualization_request": state.get("visualization_request", "N/A"),
                 "explanation_python_code_data_visualization": state.get("explanation_python_code_data_visualization", "N/A"),
-            }).response
+            })
             
-            logger.info(response) # Atualiza a mensagem final para o usuário
+            response_content = response.content if hasattr(response, 'content') else str(response)
+            logger.info(f"Resposta final gerada: {response_content[:200]}...")
 
-            state["messages"] = [AIMessage(content=response)]
+            state["messages"] = [AIMessage(content=response_content)]
             state["result_debug_bi"] = ""
             state["next_step"] = END
 
@@ -319,25 +320,28 @@ def supervisor_agent_node(state: AgentState) -> AgentState:
 def agent_tools_node(state: AgentState) -> AgentState:
     logger.info("### Agent Tools")
 
-    today = datetime.datetime.today().strftime("%Y-%m-%d")
+    try:
+        today = datetime.datetime.today().strftime("%Y-%m-%d")
 
-    search_tool = TavilySearch(max_results=3, search_depth="basic")
+        search_tool = TavilySearch(max_results=3, search_depth="basic")
 
-    formatted_prompt = react_prompt.format(today=today, user_question=state["question"])
+        formatted_prompt = react_prompt.format(today=today, user_question=state["question"])
 
-    react_agent = build_react_agent(
-        tools=[search_tool],
-        system_prompt=formatted_prompt,
-    )
+        react_agent = build_react_agent(
+            tools=[search_tool],
+            system_prompt=formatted_prompt,
+        )
 
-    response = react_agent.invoke({
-        "messages": formatted_prompt
-    })
+        response = react_agent.invoke({
+            "messages": [HumanMessage(content=state["question"])]
+        })
 
-    logger.info(response["messages"][-1].content)
-    state["messages"] = [AIMessage(content=response["messages"][-1].content)]
-    # state["next_step"] = "Supervisor_Agent"
-
+        logger.info(response["messages"][-1].content)
+        state["messages"] = [AIMessage(content=response["messages"][-1].content)]
+    except Exception as e:
+        logger.error(f"Erro no agent_tools_node: {e}")
+        state["messages"] = [AIMessage(content=f"Erro ao buscar informações: {str(e)}. Por favor, tente novamente.")]
+    
     return state
 
 
@@ -369,7 +373,7 @@ def agent_sql_writer_node(state: AgentState) -> AgentState:
             logger.info(f"⚠️ Detectada query anterior que falhou. Erro: {previous_error[:100]}...")
             logger.info(f"📝 Query que falhou: {failed_query[:200]}...")
 
-        chain = create_chain(system_prompt_agent_sql_writer, pydantic_object=SQLQueryResponse)
+        chain = create_chain(system_prompt_agent_sql_writer, pydantic_object=SQLQueryResponse, provider="groq", model="groq_llama_70b")
         response = chain.invoke({
             "question": state.get("question"),
             "database_schemas": state.get("database_schemas"),
@@ -444,7 +448,7 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
         if state["num_retries_debug_sql"] < max_retries:
             logger.info(f"\n🔄 Tentativa {state['num_retries_debug_sql']}/{max_retries} - Tentando corrigir a query...")
 
-            chain = create_chain(system_prompt_agent_sql_validator, pydantic_object=SQLQueryResponse)
+            chain = create_chain(system_prompt_agent_sql_validator, pydantic_object=SQLQueryResponse, provider="groq", model="groq_llama_70b")
 
             response = chain.invoke({
                 "question": question,
@@ -488,7 +492,7 @@ def agent_bi_expert_node(state: AgentState) -> AgentState:
     # df = reconstruct_dataframe(state)
     df_data = state.get("df_data", [])
     
-    agent_bi = create_chain(system_prompt_agent_bi_expert, pydantic_object=AgentBiExpertResponse)
+    agent_bi = create_chain(system_prompt_agent_bi_expert, pydantic_object=AgentBiExpertResponse, provider="groq", model="groq_gpt_oss_model")
     agent_bi_response = agent_bi.invoke({
         "question": state.get("question"),
         "query": state.get("query"),
@@ -510,7 +514,7 @@ def agent_python_code_data_visualization_generator_node(state: AgentState) -> Ag
 
     df_data = state.get("df_data", [])
 
-    chain = create_chain(system_prompt_agent_python_code_data_visualization_generator, pydantic_object=PythonCodeDataVisualizationResponse)
+    chain = create_chain(system_prompt_agent_python_code_data_visualization_generator, pydantic_object=PythonCodeDataVisualizationResponse, provider="groq", model="groq_llama_70b")
     response = chain.invoke({
         "visualization_request": state["visualization_request"],
         "df_structure": state.get("df_dtypes", {}),
@@ -561,7 +565,7 @@ def agent_python_code_data_visualization_validator_node(state: AgentState) -> Ag
         max_retries = state.get("max_num_retries_debug", 3)  # Valor padrão 3
         if state["num_retries_debug_python_code_data_visualization"] < max_retries:
             logger.info("\n🔄 Tentando corrigir o código...")
-            agent = create_chain(system_prompt_agent_python_code_data_visualization_validator, pydantic_object=PythonCodeDataVisualizationResponse)
+            agent = create_chain(system_prompt_agent_python_code_data_visualization_validator, pydantic_object=PythonCodeDataVisualizationResponse, provider="groq", model="groq_llama_70b")
             response = agent.invoke({
                 "python_code_data_visualization": state.get("python_code_data_visualization"),
                 "error_msg_debug": state.get("error_msg_debug_python_code_data_visualization")
@@ -580,7 +584,7 @@ if __name__ == "__main__":
     agent_state_empty = {
         "messages": [],
         "next_step": "",
-        "question": "Quais são as novidades da Netflix?",
+        "question": "Quero um grafico de barras com a quantidade de filmes produzidos por país?",
         "database_schemas": "", # Tentativa realizada: Erro no banco de dados
         "columns": "",
         "query": "",
@@ -611,26 +615,32 @@ if __name__ == "__main__":
     state0 = supervisor_agent_node(agent_state_empty)
     print(state0)
 
-    state1 = agent_tools_node(state0)
-    print(state1)
+    # state1 = agent_tools_node(agent_state_empty)
+    # print(state1)
 
-    state2 = search_tables_and_schemas(state1)
+    state2 = search_tables_and_schemas(state0)
     print(state2)
 
     state3 = redis_with_cache(state2)
     print(state3)
 
-    # state4 = agent_sql_writer_node(state3)
-    # print(state4)
+    state4 = agent_sql_writer_node(state3)
+    print(state4)
 
-    # state5 = agent_sql_validator_node(state4)
-    # print(state5)
+    state5 = agent_sql_validator_node(state4)
+    print(state5)
 
-    # state6 = agent_bi_expert_node(state5)
-    # print(state6)
+    state6 = agent_bi_expert_node(state5)
+    print(state6)
     
-    # state7 = agent_python_code_data_visualization_generator_node(state6)
-    # print(state7)
+    state7 = agent_python_code_data_visualization_generator_node(state6)
+    print(state7)
 
-    # state8 = agent_python_code_data_visualization_validator_node(state7)
-    # print(state8)
+    state8 = agent_python_code_data_visualization_validator_node(state7)
+    print(state8)
+
+    state9 = agent_bi_expert_node(state8)
+    print(state9)
+
+    state10 = supervisor_agent_node(state9)
+    print(state10)
