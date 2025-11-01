@@ -5,6 +5,7 @@ import json
 import os
 from dotenv import load_dotenv
 import sys
+from pathlib import Path
 
 load_dotenv()
 
@@ -176,10 +177,16 @@ def insert_netflix_dataset():
         'port': int(os.getenv("POSTGRES_PORT", 5432))
     }
     
-    # Caminhos dos arquivos
-    csv_path = "data/dataset/netflix_movies_and_tv_shows.csv"
-    schema_path = "data/dataset/netflix_schema.json"
+    script_dir = Path(__file__).resolve().parent
+    project_root = script_dir.parent.parent.parent
+    
+    # Caminhos dos arquivos baseados no diretório raiz do projeto
+    csv_path = project_root / "data" / "dataset" / "netflix_movies_and_tv_shows.csv"
+    schema_path = project_root / "data" / "dataset" / "netflix_schema.json"
     table_name = "netflix_movies_and_tv_shows"
+
+    csv_path_str = str(csv_path)
+    schema_path_str = str(schema_path)
     
     print("=== INSERÇÃO DO DATASET NETFLIX NO POSTGRESQL ===")
     print(f"Arquivo CSV: {csv_path}")
@@ -189,7 +196,7 @@ def insert_netflix_dataset():
     print("=" * 50)
     
     # Executar a inserção
-    csv_to_postgres(db_config, table_name, csv_path, schema_path, truncate_table=True)
+    csv_to_postgres(db_config, table_name, csv_path_str, schema_path_str, truncate_table=True)
 
 
 if __name__ == "__main__":

@@ -39,6 +39,13 @@ system_prompt_supervisor_agent = """
    - A pergunta pede análises, contagens, filtros
    - A pergunta menciona tabelas, dados, consultas
    - A pergunta pede visualizações ou gráficos
+
+6. **Usar busca na internet (Agent_Tools)** quando:
+   - A pergunta pede informações ATUAIS, NOVIDADES, LANÇAMENTOS RECENTES
+   - A pergunta requer informações que NÃO estão no banco de dados
+   - A pergunta menciona "novidades", "últimos lançamentos", "o que há de novo"
+   - A pergunta pede busca de informações externas ou atualizadas da web
+   - A pergunta é sobre notícias, atualizações ou tendências atuais da Netflix
 </Regras de decisão>
 
 <Exemplos de saída>
@@ -54,17 +61,17 @@ Pergunta: "Olá, tudo bem?"
 Resposta: {{"response": "Olá! Tudo bem sim, obrigado por perguntar! Sou um assistente de dados desenvolvido pela Netflix. Como posso te ajudar hoje?",
             "next_step": "END"}}
 
+Pergunta: "Faça uma busca trazendo as novidades da netflix"
+Resposta: {{"response": "Faça uma busca trazendo as novidades da Netflix",
+            "next_step": "Agent_Tools"}}
+
+Pergunta: "Quero informações dos lançamentos da Netflix"
+Resposta: {{"response": "Quero informações dos lançamentos da Netflix",
+            "next_step": "Agent_Tools"}}
+
 Pergunta: "Faça um visual com os 5 países que mais fizeram filmes"
 Resposta: {{"response": "Faça um visual com os 5 países que mais fizeram filmes",
             "next_step": "search_tables_and_schemas"}}
-
-Pergunta: "Faça uma busca trazendo as novidades da netflix"
-Resposta: {{"response: "Faça uma busca trazendo as novidades da Netflix",
-            "next_step": "react_agent"}}
-
-Pergunta: "Quero informações dos lançamentos da Netflix"
-Resposta: {{"response: "Quero informações dos lançamentos da Netflix",
-            "next_step": react_agent}}
 
 Pergunta:  
 }}

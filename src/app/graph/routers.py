@@ -4,6 +4,8 @@ from src.app.graph.constants import AgentState
 def route_supervisor(state: AgentState) -> AgentState:
     if state['next_step'] == 'search_tables_and_schemas':
         return 'Search_Tables_and_Schemas'
+    elif state['next_step'] == 'Agent_Tools':
+        return 'Agent_Tools'
     else:
         return END
 
@@ -32,11 +34,11 @@ def route_sql_validator(state: AgentState) -> str:
         return 'Agent_SQL_Writer'
 
 
-def route_to_bi(state: AgentState) -> AgentState:
-    if state['result_debug_sql']=="Pass" or state.get('num_retries_debug_sql', 0) >= state.get('max_num_retries_debug', 3):
-        return 'Agent_BI'
-    else:
-        return 'Agent_SQL_Validator'
+# def route_to_bi(state: AgentState) -> AgentState:
+#     if state['result_debug_sql']=="Pass" or state.get('num_retries_debug_sql', 0) >= state.get('max_num_retries_debug', 3):
+#         return 'Agent_BI'
+#     else:
+#         return 'Agent_SQL_Validator'
 
 def route_to_python_code(state: AgentState) -> AgentState:
     if state['next_step'] == 'agent_python_code_data_visualization_generator_node':

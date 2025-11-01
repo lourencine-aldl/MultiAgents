@@ -26,6 +26,7 @@ from redisvl.extensions.cache.llm import SemanticCache
 from logs.logs_ import logging_
 from src.infrastructure.llm_providers.azure.client import embeddings_model
 from src.infrastructure.llm_providers.llm_fabric import create_chain
+import os
 
 logger = logging_()
 
@@ -109,17 +110,16 @@ Detectamos que sua pergunta contém operações que podem ser perigosas para o b
 def search_tables_and_schemas(state: AgentState) -> AgentState:
     logger.info("Buscando tabelas, esquemas e colunas no Postgres...")
 
-    DB_NAME = "netflix"
-
-    db = PostgresManager()
+    DB_NAME = "netflix_movies_and_tv_shows"
 
     # schemas_and_table, columns = get_postgres_table_info(DB_NAME)
     for attempt in range(2):
+        db = PostgresManager()
 
         try:
             schemas_and_table, columns = db.get_table_info(DB_NAME)
         
-            if schemas_and_table is not None:
+            if columns is not None:
                 logger.info((f"✅ Conexão bem-sucedida com o Postgres"))
             # print(schemas_and_table)
             # print(columns)
@@ -143,7 +143,7 @@ def search_tables_and_schemas(state: AgentState) -> AgentState:
 
     logger.error("Falha após 2 tentativas, enviando para o usuário")
     state["messages"] = [AIMessage(content="Erro ao acessar o banco de dados. Por favor, tente novamente mais tarde")]
-    state["next_step"] = END
+    state["next_step"] = "END"
             
     return state
 
@@ -155,7 +155,7 @@ def redis_with_cache(state: AgentState) -> AgentState:
     if not redis_client:
         logger.error("❌ Falha na conexão com o Redis. A cache está indisponível.")
         state["messages"] = [AIMessage(content="Resposta não encontrada na cache")]
-        state["next_step"] = "agent_sql_writer_node"
+        state["next_step"] = "Agent_SQL_Writer"
         return state
 
     try:
@@ -163,7 +163,7 @@ def redis_with_cache(state: AgentState) -> AgentState:
     except Exception as e:
         logger.error(f"❌ Erro ao inicializar cache: {e}")
         state["messages"] = [AIMessage(content="Erro ao acessar cache")]
-        state["next_step"] = "agent_sql_writer_node"
+        state["next_step"] = "Agent_SQL_Writer"
         return state
         
     user_question = state.get("question")
@@ -336,8 +336,10 @@ def agent_tools_node(state: AgentState) -> AgentState:
 
     logger.info(response["messages"][-1].content)
     state["messages"] = [AIMessage(content=response["messages"][-1].content)]
+    # state["next_step"] = "Supervisor_Agent"
 
     return state
+
 
 def agent_sql_writer_node(state: AgentState) -> AgentState:
     """
@@ -351,13 +353,21 @@ def agent_sql_writer_node(state: AgentState) -> AgentState:
     logger.info("### Chamando o Agente SQL Writer")
 
     try:
-
         if state.get("query_semantic") and state.get("explanation_semantic"):
             query_semantic = state.get("query_semantic")
             explanation_semantic = state.get("explanation_semantic")
         else:
             query_semantic = ""
             explanation_semantic = ""
+
+        failed_query = ""
+        previous_error = ""
+        
+        if state.get("error_msg_debug_sql") and state.get("query"):
+            failed_query = state.get("query")
+            previous_error = state.get("error_msg_debug_sql")
+            logger.info(f"⚠️ Detectada query anterior que falhou. Erro: {previous_error[:100]}...")
+            logger.info(f"📝 Query que falhou: {failed_query[:200]}...")
 
         chain = create_chain(system_prompt_agent_sql_writer, pydantic_object=SQLQueryResponse)
         response = chain.invoke({
@@ -366,7 +376,9 @@ def agent_sql_writer_node(state: AgentState) -> AgentState:
             "columns": state.get("columns"),
             "data_dictionary": load_data_dictionary(),
             "query_semantic": query_semantic,
-            "explanation_semantic": explanation_semantic
+            "explanation_semantic": explanation_semantic,
+            "failed_query": failed_query,
+            "previous_error": previous_error
         })
 
         logger.info(f"Resposta do LLM: {response.explain}")
@@ -386,7 +398,6 @@ def agent_sql_writer_node(state: AgentState) -> AgentState:
 
 
 def agent_sql_validator_node(state: AgentState) -> AgentState:    
-
     logger.info("### Começando o Agente SQL Validator")
 
     try:
@@ -396,12 +407,7 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
 
         db = PostgresManager()
  
-        logger.info("🔍 Validando query com EXPLAIN (Postgres)...")
-        plan = db._querying(f"EXPLAIN {query}")
-        if plan is None:
-            raise SyntaxError("Falha na validação com EXPLAIN. A query pode estar sintaticamente incorreta.")
-        logger.info(f"EXPLAIN resultado: {plan}")
-
+        logger.info("🔍 Executando query...")
         result = db._querying(query)
 
         if result is None:
@@ -428,16 +434,15 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
 
         return state
 
-    
     except Exception as e:
         logger.error(f"❌ Erro na validação da query: {e}")
-        state["num_retries_debug_sql"] = state.get("num_retries_debug_sql",0) + 1
+        state["num_retries_debug_sql"] = state.get("num_retries_debug_sql", 0) + 1
         state["result_debug_sql"] = "Not Pass"
         state["error_msg_debug_sql"] = str(e)[:MAX_ERROR_CHARS]
 
         max_retries = state.get("max_num_retries_debug", 3)
         if state["num_retries_debug_sql"] < max_retries:
-            logger.info("\n🔄 Tentando corrigir a query...")
+            logger.info(f"\n🔄 Tentativa {state['num_retries_debug_sql']}/{max_retries} - Tentando corrigir a query...")
 
             chain = create_chain(system_prompt_agent_sql_validator, pydantic_object=SQLQueryResponse)
 
@@ -450,6 +455,7 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
             })
 
             state["query"] = response.query
+            state["explanation_query"] = response.explain
             logger.info(f"\n📝 Query ajustada:\n{state['query']}")
         else:
             logger.info("⚠️ Número máximo de tentativas de correção da query atingido.")
@@ -457,10 +463,27 @@ def agent_sql_validator_node(state: AgentState) -> AgentState:
         return state
 
 
-
 def agent_bi_expert_node(state: AgentState) -> AgentState:
 
     logger.info("### Começando oAgent BI Expert")
+
+    result_debug_sql = state.get("result_debug_sql", "Pass")
+    error_msg_debug_sql = state.get("error_msg_debug_sql", "")
+
+    if result_debug_sql == "Not Pass" or error_msg_debug_sql:
+    
+        error_message = f"Não foi possível executar a consulta SQL. "
+        if error_msg_debug_sql:
+            error_message += f"Erro: {error_msg_debug_sql}"
+        else:
+            error_message += "A consulta não foi validada após múltiplas tentativas."
+
+        state["visualization_request"] = error_message
+        state["next_step"] = "Supervisor_Agent"
+        state["result_debug_bi"] = "Not Pass"
+        logger.info(f"\n### Mensagem para o usuário:\n{error_message}")
+        return state
+        
 
     # df = reconstruct_dataframe(state)
     df_data = state.get("df_data", [])
@@ -491,7 +514,9 @@ def agent_python_code_data_visualization_generator_node(state: AgentState) -> Ag
     response = chain.invoke({
         "visualization_request": state["visualization_request"],
         "df_structure": state.get("df_dtypes", {}),
+        "df_columns": state.get("df_columns", []),
         "df_sample": df_data[:5] if df_data else [],
+        "explanation_query": state.get("explanation_query", ""),
     })
 
     logger.info(f"\n### Código de Visualização Gerado:\n{response.explain}")

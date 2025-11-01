@@ -58,7 +58,6 @@ bi_agent/
 │   ├── 📁 databases/             # Conectores de banco
 │   │   ├── 📁 postgress/         # PostgreSQL
 │   │   ├── 📁 redis/             # Redis Cache
-│   │   └── 📁 azure_mysql/       # Azure MySQL
 │   ├── 📁 infrastructure/        # Provedores de LLM
 │   │   └── 📁 llm_providers/     # Azure, Groq, HuggingFace
 │   └── 📁 rag/                   # Sistema RAG

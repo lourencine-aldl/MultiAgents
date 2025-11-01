@@ -12,6 +12,7 @@ def create_workflow(memory: BaseCheckpointSaver = MemorySaver()):
     # Adicionar nós
     workflow.add_node("Guardrails", guardrails_node)
     workflow.add_node("Supervisor_Agent", supervisor_agent_node)
+    workflow.add_node("Agent_Tools", agent_tools_node)
     workflow.add_node("Search_Tables_and_Schemas", search_tables_and_schemas)
     workflow.add_node("Redis_With_Cache", redis_with_cache)
     workflow.add_node("Agent_SQL_Writer", agent_sql_writer_node)
@@ -23,21 +24,23 @@ def create_workflow(memory: BaseCheckpointSaver = MemorySaver()):
     # Adicionar edges simples
     workflow.add_edge(START, "Guardrails")
     workflow.add_edge("Guardrails", "Supervisor_Agent")
-
     workflow.add_conditional_edges(
         'Supervisor_Agent',
         route_supervisor,
         {
             'Search_Tables_and_Schemas': 'Search_Tables_and_Schemas',
+            'Agent_Tools': 'Agent_Tools',
             END: END
         }
     )
 
+    workflow.add_edge("Agent_Tools", END)
+
     workflow.add_conditional_edges(
         "Search_Tables_and_Schemas", route_search_tables_and_schemas,
         {
+            END: END,
             "Redis_With_Cache": "Redis_With_Cache",
-            END: END
         }
     )
 

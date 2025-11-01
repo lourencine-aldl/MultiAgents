@@ -54,6 +54,12 @@ Structure & Data Types:
 Sample Data: 
 {df_sample}
 
+SQL Query Explanation (para referencia de colunas):
+{explanation_query}
+
+Column Names:
+{df_columns}
+
 Request Visualization:
 {visualization_request}
 </Inputs>

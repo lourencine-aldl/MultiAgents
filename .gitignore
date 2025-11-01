@@ -6,3 +6,5 @@
 *.pyd
 .Python
 databases/azure_mysql
+logs/app.log
+messages.csv

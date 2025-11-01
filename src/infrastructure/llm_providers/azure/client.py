@@ -36,14 +36,16 @@ class AzureChatHandler:
 
 def embeddings_model() -> AzureOpenAITextVectorizer:
 
-    api_key=os.getenv("AZURE_OPENAI_EMBEDDINGS")
-    endpoint=os.getenv("AZURE_EMBEDDINGS_ENDPOINT")
-    api_version=os.getenv("OPENAI_API_VERSION")
+    api_key = os.getenv("AZURE_OPENAI_EMBEDDINGS")
+    endpoint = os.getenv("AZURE_EMBEDDINGS_ENDPOINT")
+    api_version = os.getenv("OPENAI_API_VERSION")
 
     return AzureOpenAITextVectorizer(
-        api_key=api_key,
-        endpoint=endpoint,
-        api_version=api_version,
+        api_config={
+            "api_key": api_key,
+            "azure_endpoint": endpoint,
+            "api_version": api_version
+        }
     )
 
 
