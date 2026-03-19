@@ -8,3 +8,11 @@ credentials:
       email: admin@admin.com
       name: Administrador
       password: $2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW
+    dlourencine:
+      email: dlourencine@gmail.com
+      name: Diego
+      password: $2b$12$uyO90JlDK1vATmrWZD4IAu7MUgmrpaZ6asIJfokEirimmhe6jL4Oq
+    lourencine:
+      email: diegolourencine@gmail.com
+      name: Diego
+      password: $2b$12$nFQ7.FdvBx5HTMh5WKxonOV2Y4I71WJhwW/Zs4Dzkwi6jlcdPgtQC
