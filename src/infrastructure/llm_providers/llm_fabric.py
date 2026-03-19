@@ -9,8 +9,13 @@ from langchain_core.output_parsers import PydanticOutputParser
 from langchain_openai import ChatOpenAI
 from src.infrastructure.llm_providers.azure.client import AzureChatHandler
 from src.infrastructure.llm_providers.groq.client import GroqChatHandler
+from src.app.graph.constants import PythonCodeDataVisualizationResponse, SQLQueryResponse
 
 logger = logging.getLogger(__name__)
+
+# Schemas com strings longas (SQL, código Python) quebram tool calling da OpenAI (400 tool_use_failed).
+# Para estes, usar PydanticOutputParser (texto + parse) em vez de with_structured_output.
+_PARSER_ONLY_SCHEMAS = (PythonCodeDataVisualizationResponse, SQLQueryResponse)
 logging.basicConfig(level=logging.INFO)
 
 def get_llm(provider: str = "azure", model: Optional[str] = None, temperature: float = 0.0):
@@ -82,7 +87,20 @@ def create_chain(
     ])
 
     if pydantic_object:
-        # Saída estruturada nativa (OpenAI / Groq via LangChain) é bem mais estável que PydanticOutputParser + texto livre.
+        if pydantic_object in _PARSER_ONLY_SCHEMAS:
+            try:
+                structured = PydanticOutputParser(pydantic_object=pydantic_object)
+                prompt_template = prompt.partial(
+                    format_instructions=structured.get_format_instructions()
+                )
+                return prompt_template | llm | structured
+            except Exception as e:
+                logger.warning(
+                    f"PydanticOutputParser falhou para {pydantic_object.__name__}: {e}"
+                )
+                return prompt | llm
+
+        # Demais schemas: saída estruturada nativa (OpenAI / Groq) costuma ser mais estável.
         try:
             if hasattr(llm, "with_structured_output"):
                 structured = llm.with_structured_output(pydantic_object)
