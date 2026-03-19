@@ -6,6 +6,7 @@ from typing import Optional, Type
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
 from langchain_core.output_parsers import PydanticOutputParser
+from langchain_openai import ChatOpenAI
 from src.infrastructure.llm_providers.azure.client import AzureChatHandler
 from src.infrastructure.llm_providers.groq.client import GroqChatHandler
 
@@ -45,14 +46,25 @@ def get_llm(provider: str = "azure", model: Optional[str] = None, temperature: f
             
     except Exception as e:
         logging.warning(f"Erro ao carregar modelo '{model}' com provedor '{provider}': {e}")
-        logging.info("Tentando fallback para Groq...")
-        
+        logging.info("Tentando fallback para provedores alternativos...")
+
         try:
-            groq_handler = GroqChatHandler()
-            return groq_handler.get_model(model_name="openai/gpt-oss-120b", temperature=temperature)
-        except Exception as fallback_error:
-            logging.error(f"Falha no fallback para Groq: {fallback_error}")
-            raise RuntimeError("Nenhum modelo pôde ser carregado.")
+            # Preferir Groq quando a chave existir.
+            if os.getenv("GROQ_API_KEY"):
+                groq_handler = GroqChatHandler()
+                return groq_handler.get_model(model_name="openai/gpt-oss-120b", temperature=temperature)
+        except Exception as groq_fallback_error:
+            logging.error(f"Falha no fallback para Groq: {groq_fallback_error}")
+
+        try:
+            # Fallback GPT via OpenAI quando a chave existir.
+            if os.getenv("OPENAI_API_KEY"):
+                openai_model = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o-mini")
+                return ChatOpenAI(model=openai_model, temperature=temperature)
+        except Exception as openai_fallback_error:
+            logging.error(f"Falha no fallback para OpenAI: {openai_fallback_error}")
+
+        raise RuntimeError("Nenhum modelo pôde ser carregado (verifique GROQ_API_KEY/OPENAI_API_KEY).")
 
 
 def create_chain(
@@ -70,14 +82,17 @@ def create_chain(
     ])
 
     if pydantic_object:
+        # Saída estruturada nativa (OpenAI / Groq via LangChain) é bem mais estável que PydanticOutputParser + texto livre.
         try:
-            if provider == "azure":
+            if hasattr(llm, "with_structured_output"):
                 structured = llm.with_structured_output(pydantic_object)
                 return prompt | structured
-            else:
-                structured = PydanticOutputParser(pydantic_object=pydantic_object)
-                prompt_template = prompt.partial(format_instructions=structured.get_format_instructions())
-                return prompt_template | llm | structured
+        except Exception as e:
+            logger.warning(f"with_structured_output indisponível: {e}")
+        try:
+            structured = PydanticOutputParser(pydantic_object=pydantic_object)
+            prompt_template = prompt.partial(format_instructions=structured.get_format_instructions())
+            return prompt_template | llm | structured
         except Exception as e:
             logger.warning(f"Structured output indisponível, fallback para texto. Motivo: {e}")
             return prompt | llm

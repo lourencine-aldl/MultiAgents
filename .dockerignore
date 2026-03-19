@@ -1,2 +1,37 @@
+.git
+.github
 .gitignore
-.venv
+
+# Credenciais locais — não copiar para a imagem (evita POSTGRES_HOST=localhost sobrescrever o Compose)
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# Virtualenvs
+venv/
+.venv/
+
+# Notebooks / local artifacts
+**/.ipynb_checkpoints/
+*.ipynb
+
+# Local datasets / heavy assets (keeps image smaller)
+data/pdf/
+
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
+
+# Runtime outputs (manter pacote Python logs/*.py; só excluir arquivos de log)
+logs/*.log
+messages.csv

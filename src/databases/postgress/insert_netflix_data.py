@@ -171,7 +171,8 @@ def insert_netflix_dataset():
     # Configuração do banco de dados
     db_config = {
         'host': os.getenv("POSTGRES_HOST", "localhost"),
-        'dbname': os.getenv("POSTGRES_DBNAME", "postgres"),
+        # docker-compose.yaml usa POSTGRES_DB; código histórico usa POSTGRES_DBNAME
+        'dbname': os.getenv("POSTGRES_DBNAME", os.getenv("POSTGRES_DB", "postgres")),
         'user': os.getenv("POSTGRES_USER", "postgres"),
         'password': os.getenv("POSTGRES_PASSWORD", "admin"),
         'port': int(os.getenv("POSTGRES_PORT", 5432))
