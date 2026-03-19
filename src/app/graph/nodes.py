@@ -130,8 +130,9 @@ def search_tables_and_schemas(state: AgentState) -> AgentState:
                 return state
         
             else:
-
-                logger.error(f"Erro na tentativa {attempt + 1}")
+                logger.error(
+                    f"Erro na tentativa {attempt + 1}: {schemas_and_table}"
+                )
  
 
         except Exception as e:
@@ -247,8 +248,8 @@ def supervisor_agent_node(state: AgentState) -> AgentState:
             logger.info(f"Pergunta do usuário: {state['question']}")
             agent_supervisor_response = agent_supervisor.invoke({
                 "question": state["question"],
-                "database_schemas": state.get("database_schemas"),
-                "memory_context": last_questions
+                "database_schemas": str(state.get("database_schemas") or ""),
+                "memory_context": str(state.get("memory_context") or ""),
             })
 
             state["messages"] = agent_supervisor_response.response
@@ -272,7 +273,7 @@ def supervisor_agent_node(state: AgentState) -> AgentState:
             else:
                 state["question"] = agent_supervisor_response.response
                 state["conversation_history"] = conversation_history + [new_conversation_entry]
-                state["last_questions"] = last_questions + [agent_supervisor_response]
+                state["last_questions"] = last_questions + [agent_supervisor_response.response]
 
                 return state
 

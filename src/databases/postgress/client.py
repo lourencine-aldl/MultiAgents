@@ -3,12 +3,14 @@ import psycopg2
 import psycopg2.extras
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
+# override=False: variáveis já definidas (ex.: docker-compose) não são sobrescritas por .env
+load_dotenv(override=False)
 
 class PostgresManager:
     def __init__(self):
         self._host = os.getenv("POSTGRES_HOST", "localhost")
-        self._dbname = os.getenv("POSTGRES_DBNAME", "postgres")
+        # docker-compose.yaml pode fornecer POSTGRES_DB (enquanto o código usa POSTGRES_DBNAME)
+        self._dbname = os.getenv("POSTGRES_DBNAME", os.getenv("POSTGRES_DB", "postgres"))
         self._user = os.getenv("POSTGRES_USER", "postgres")
         self._password = os.getenv("POSTGRES_PASSWORD", "admin")
         self._port = int(os.getenv("POSTGRES_PORT", 5432))
